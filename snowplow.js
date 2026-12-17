@@ -51,7 +51,7 @@ function reset(){
  B=null;BAD.fill(0);setHome();hd=false;
  for(let i=0;i<T.length;i++)snow[i]=(T[i]===1)?(snow[i]>0?snow[i]:rnd()):0;
  const hx=HOME?HOME.x:1,hy=HOME?HOME.y:1;
- R={x:hx,y:hy,th:0,load:0,queue:[],segs:[],plan:[],cur:null,resume:null,needDump:false,phase:'work',home:false,done:false,err:false,t:0,dist:0,trips:0,started:false,spill:0,replans:0,hist:[{x:hx,y:hy,th:0}],back:0,fails:0,failMode:''};
+ R={x:hx,y:hy,th:0,load:0,queue:[],segs:[],plan:[],cur:null,resume:null,needDump:false,phase:'work',home:false,returning:false,done:false,err:false,t:0,dist:0,trips:0,started:false,spill:0,replans:0,hist:[{x:hx,y:hy,th:0}],back:0,fails:0,failMode:''};
  running=false;$('run').textContent='▶ 走行開始';
  forecastBaseSeconds=null;
  countZone();
@@ -432,8 +432,31 @@ function bestDumps(){const res=dijkstra(R,null),tiers=[0.35,0.7,1],candidates=[]
  return candidates}
 
 // ---- 動作 ----
+// 停止理由に関わらず、安全な初期地点へ戻ってから走行を終了します。
+function beginReturn(message){
+ R.needDump=false;
+ R.resume=null;
+ R.cur=null;
+ R.segs=[];
+ R.queue=[];
+ R.phase='work';
+ R.home=false;
+ R.returning=true;
+ R.done=false;
+ R.err=true;
+ msg(message+' 初期地点へ戻ります。');
+}
 // 現在の走行状態に応じて次の目的地を決めます。
 function decide(){
+ if(R.returning){
+  if(!R.home){
+   R.home=true;
+   const rt=HOME?route(R,HOME,'move'):null;
+   if(rt&&rt.length){R.queue=rt;return}
+  }
+  R.done=true;
+  return
+ }
  if(R.phase==='dumping'){R.phase='work';
   if(R.resume){const p=R.resume;R.resume=null;const rt=route(R,p,'move');
    if(rt&&R.cur){R.queue=rt.concat([{x:R.cur.ex,y:R.cur.y,mode:'work',end:true}]);return}
@@ -454,11 +477,10 @@ function decide(){
      R.phase='work';
      msg('雪置き場に十分な空きがないため、積載分を安全な場所へ落とし、除雪を続けます。');
     }else{
-     R.done=true;
-     R.err=true;
-     msg('雪置き場へ積める安全なルートが見つかりませんでした。');
+     beginReturn('雪置き場へ積める安全なルートが見つかりませんでした。');
     }
     if(R.done)return
+    if(R.returning)return decide()
   }else{
     R.dumpLim=d.lim;R.queue=rt.concat([{x:d.x,y:d.y,mode:'dump'}]);R.phase='dumping';return
   }
@@ -566,7 +588,7 @@ function adv(dm,dt){
   const fx=R.x,fy=R.y,fth=R.th;
   R.x=ox;R.y=oy;R.th=oth;R.dist=od;
   markBad(fx,fy,fth);R.fails++;R.queue=[];
-  if(R.fails>FAILMAX){R.done=true;R.err=true;msg('敷地内で安全に進める経路が見つからず停止しました。');return}
+  if(R.fails>FAILMAX){beginReturn('敷地内で安全に進める経路が見つからず停止しました。');return}
   R.failMode=w.mode;
   if(R.load>1e-4){afterBack();msg('雪を積んでいるため後退せず、その場で向きを変えて別ルートに切り替えます。');return}
   R.back=BACK;
@@ -582,7 +604,8 @@ function tick(ts){
   const n=Math.max(1,Math.ceil(V0*dt/0.04));
   for(let k=0;k<n;k++){adv(V0*dt/n,dt/n);R.t+=wallDt/n;if(R.done)break}
   if(R.done){running=false;$('run').textContent='▶ 走行開始';stats();
-   if(!R.err)msg('走行を終了しました。除雪進捗 '+$('s_p').textContent+'(運搬中に落とした雪 '+Math.round(R.spill*1000)+' L、再除雪の計画 '+R.replans+' 回、後退 '+R.fails+' 回)。境界付近は安全のため一部を除雪しない場合があります。')}
+    if(R.err&&R.returning)msg('初期地点へ戻って終了しました。除雪進捗 '+$('s_p').textContent+'。');
+    else if(!R.err)msg('走行を終了しました。除雪進捗 '+$('s_p').textContent+'(運搬中に落とした雪 '+Math.round(R.spill*1000)+' L、再除雪の計画 '+R.replans+' 回、後退 '+R.fails+' 回)。境界付近は安全のため一部を除雪しない場合があります。')}
   stats()}
  last=ts;draw();requestAnimationFrame(tick)}
 
