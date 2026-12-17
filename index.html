@@ -1,514 +1,1039 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>自動除雪機 デモ走行</title>
-<style>
-:root{--bg:#f4f6f8;--fg:#1d2630;--card:#fff;--line:#cfd6dd;--acc:#e8700a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14181d;--fg:#e6ebf0;--card:#1e242b;--line:#3a444f}}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5}
-main{max-width:860px;margin:0 auto;padding:14px}
-h1{font-size:1.2rem;margin:4px 0 2px}
-p.sub{margin:0 0 10px;font-size:.85rem;opacity:.75}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
-canvas{width:100%;display:block;border-radius:6px;touch-action:none;cursor:crosshair;background:#d5dbe0}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-button{font:inherit;font-size:.85rem;padding:6px 10px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:7px;cursor:pointer}
-button.on{outline:2px solid var(--acc);font-weight:600}
-button.go{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
-.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
-label{font-size:.82rem;display:flex;gap:6px;align-items:center}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;font-size:.82rem}
-.stats b{display:block;font-size:1.05rem}
-.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}
-.bar i{display:block;height:100%;width:0;background:var(--acc)}
-#msg{font-size:.85rem;margin-top:6px;min-height:1.3em}
-.legend{font-size:.78rem;opacity:.8;margin-top:6px}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>S5Robot 運用画面</title>
+
+  <!-- Leafletの地図ライブラリ -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  >
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
-<main>
-<div class="row" style="margin:8px 0"><button id="tab_demo" class="on">デモ走行</button><button id="tab_rx">位置情報受信</button></div>
-<div id="demoV">
-<h1>自動除雪機 デモ走行</h1>
-<p class="sub">本体は縦72cm×横72cm(ブレード幅72cm・高さ52cm)で、雪は最大100L(約30kg)まで運べます。除雪範囲を往復走行し、満杯になると雪置き場へ捨てに行きます。総雪量は「除雪範囲の面積×積雪深」で決まります。除雪範囲を通るときは空荷の移動中でも必ず雪を集めるため、経路は通過する雪の量(積載量の増加)を見込んで選びます。機体が敷地の外へ出そうになったら停止せず、空荷なら後退、雪を積んでいる間は後退せずに向きを変えて、別ルートで除雪を続けます。雪を落とすのは満載で未除雪の場所を通るときだけです。</p>
 
-<div class="card">
-<div class="row" id="tools">
-<button data-t="4" class="on"><span class="sw" style="background:#d11a5a"></span>敷地境界(線)</button>
-<button data-t="1"><span class="sw" style="background:#7d8892"></span>除雪範囲</button>
-<button data-t="2"><span class="sw" style="background:#c9a063"></span>雪置き場</button>
-<button data-t="3"><span class="sw" style="background:#4a545e"></span>障害物</button>
-<button data-t="0">消しゴム</button>
-<label>ブラシ <input type="range" id="brush" min="1" max="6" value="2"></label>
-<button id="bclose">境界を閉じる</button>
-<button id="bclr">境界を消す</button>
-</div>
-</div>
+  <header class="site-header">
+    <div class="brand-lockup">
+      <p class="eyebrow"><span class="eyebrow-mark"></span>長岡高専 / SNOW LAB <span>FIELD STUDY 01</span></p>
+      <h1>S5Robot 運用画面</h1>
+      
+    </div>
+    <div class="header-tools">
+      <span class="site-stamp">SIMULATION<br><b>37.4339° N</b><br><b>138.8877° E</b></span>
+      <button id="settingsToggle" type="button" aria-haspopup="dialog" aria-controls="settingsDialog">設定 <span aria-hidden="true">↗</span></button>
+    </div>
+  </header>
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <form method="dialog">
+      <h2 id="settingsTitle">除雪機の設定</h2>
+      <label>積載量
+        <input type="range" id="capacity" min="20" max="500" step="10" value="100" aria-label="積載量">
+        <span id="capacityValue">100 L</span>
+      </label>
+      <p>デモ速度は地図の下から走行中にも変更できます。時間表示は実時間換算です。</p>
+      <div class="settings-actions"><button value="close">閉じる</button></div>
+    </form>
+  </dialog>
 
-<div class="card">
-<canvas id="cv" width="600" height="396"></canvas>
-<div class="bar"><i id="pg"></i></div>
-<div id="msg"></div>
-<div class="legend"><span class="sw" style="background:#d11a5a"></span>敷地境界(外側は暗く表示) / <span class="sw" style="background:#e8700a"></span>雪を積んだ経路 / <span class="sw" style="background:#2a8f4a"></span>空荷の経路 / 青の破線:除雪レーン</div>
-</div>
+  <section id="quickGuide" class="quick-guide" aria-labelledby="quickGuideTitle">
+    <div class="guide-heading">
+      <div>
+        <p class="eyebrow">START HERE / 03 MOVES</p>
+        <h2 id="quickGuideTitle">操作手順</h2>
+      </div>
+      <button id="dismissGuide" class="quiet-button" type="button" aria-label="使い方ガイドを閉じる">ガイドを閉じる <span aria-hidden="true">×</span></button>
+    </div>
+    <ol class="guide-steps">
+      <li><span>01</span><div><strong>範囲を囲む</strong><small>またはサンプルを読み込む</small></div></li>
+      <li><span>02</span><div><strong>雪置き場を塗る</strong><small>黄色のブラシで指定</small></div></li>
+      <li><span>03</span><div><strong>走行を始める</strong><small>進捗と積載量を見守る</small></div></li>
+    </ol>
+  </section>
 
-<div class="card">
-<div class="row" style="margin-bottom:8px">
-<button class="go" id="run">▶ 走行開始</button>
-<button id="rst">リセット</button>
-<button id="smp">サンプルマップ</button>
-<button id="clr">マップ全消去</button>
-<label>速度 <input type="range" id="spd" min="1" max="30" value="8"><span id="spdv">8x</span></label>
-<label>積雪深 <input type="range" id="depth" min="3" max="30" value="10"><span id="depv">10 cm</span></label>
-<label><input type="checkbox" id="aware" checked>通過する雪の加算を考慮して経路を選ぶ</label>
-</div>
-<div class="stats">
-<div>経過時間<b id="s_t">0:00</b></div>
-<div>除雪範囲の面積 / 総雪量<b id="s_z">-</b></div>
-<div>残りの雪量<b id="s_m">-</b></div>
-<div>除雪進捗<b id="s_p">0%</b></div>
-<div>積載量(最大100L)<b id="s_l">0 L</b></div>
-<div>運搬回数<b id="s_n">0</b></div>
-<div>走行距離<b id="s_d">0 m</b></div>
-<div>運搬中に落とした雪<b id="s_a">0 L</b></div>
-<div>再除雪レーン計画<b id="s_r">0 回</b></div>
-<div>境界手前での後退<b id="s_b">0 回</b></div>
-</div>
-</div>
-</div>
+  <div id="modeSwitch" role="group" aria-label="使用モード">
+    <button type="button" data-mode="demo" class="on">デモモード</button>
+    <button type="button" data-mode="normal">通常使用モード</button>
+  </div>
+  <p id="modeStatus" role="status" aria-live="polite">デモモード: 長岡高専グラウンドを除雪します。SLAS受信機は不要です。</p>
 
-<div id="rxV" hidden>
-<h1>位置情報受信</h1>
-<div class="card">
-<div class="row" style="margin-bottom:8px">
-<input id="rxurl" placeholder="ws://機体のIP:ポート" style="flex:1;min-width:180px;font:inherit;padding:6px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--fg)">
-<button class="go" id="rxc">接続</button><button id="rxd">切断</button>
-</div>
-<textarea id="rxt" rows="3" placeholder='手動入力: {"x":1.2,"y":3.4,"th":0.5,"load_l":20} または x,y,th' style="width:100%;box-sizing:border-box;font:inherit;padding:6px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--fg)"></textarea>
-<div class="row" style="margin-top:6px"><button id="rxs">反映</button><button id="rxf">デモ走行の位置を流す</button><button id="rxk">軌跡を消す</button></div>
-<div id="rxm" style="font-size:.85rem;margin-top:6px;min-height:1.3em"></div>
-</div>
-<div class="card"><canvas id="rxcv" width="600" height="396"></canvas>
-<div class="stats" style="margin-top:8px"><div>受信数<b id="rx_n">0</b></div><div>位置 (x, y)<b id="rx_p">-</b></div><div>向き<b id="rx_h">-</b></div><div>積載量<b id="rx_l">-</b></div><div>最終受信<b id="rx_a">-</b></div></div></div>
-</div>
-</main>
-<script>
-(function(){
-"use strict";
-const W=100,H=66,CS=0.12,PX=6;
-const BW=0.72, BH=0.52, CAP=0.10, V0=0.5;   // 本体72cm×72cm、積載は最大100L
-const KG=300;       // 雪の密度[kg/m³](100L=約30kg)
-const CLR=3.0;
-const SOFT=5;
-const BM=2;
-const KS=140;        // 通過する雪1m³あたりの経路コスト係数(積載率が高いほど効く)
-const SPILL=0.012;
-const MAXRE=40;
-const BACK=0.6;     // 後退距離[m]
-const FAILMAX=80;   // 後退の上限回数(超えたら停止)
-const T=new Uint8Array(W*H);
-const IN=new Uint8Array(W*H);
-const BAD=new Uint8Array(W*H);            // 境界から出そうになった地点(値が大きいほど避ける)
-const snow=new Float32Array(W*H);
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-let tool=4,R,running=false,last=0,total0=0,zone0=1,B=null,BO=null;
-let BP=[],closed=false,HOME=null,hd=false;
-const $=id=>document.getElementById(id);
-const idx=(c,r)=>r*W+c, inb=(c,r)=>c>=0&&r>=0&&c<W&&r<H;
-const rnd=()=>{const d=$('depth').value/100;return d*(0.7+Math.random()*0.6)};
-const cellOf=p=>idx(Math.min(W-1,Math.max(0,Math.floor(p.x/CS))),Math.min(H-1,Math.max(0,Math.floor(p.y/CS))));
+  <div id="normalModeControls" hidden>
+    <h2>SLAS GPS Tracker</h2>
+    <p>SLAS（センチメータ級測位補強サービス）の受信機の位置情報を地図に表示します。</p>
+    <button id="connectSerial">USB接続</button>
+    <button id="connectBluetooth">Bluetooth接続（BLE / UART）</button>
+    <button id="disconnect" disabled>切断</button>
+    <p>BluetoothはBLEのUARTサービス（Nordic UART Service）を使用します。Bluetooth Classicや別のUUIDを使う受信機には対応していません。</p>
 
-function rect(c0,r0,w,h,v){for(let r=r0;r<r0+h;r++)for(let c=c0;c<c0+w;c++)if(inb(c,r))set(c,r,v)}
-function set(c,r,v){const i=idx(c,r);T[i]=v;snow[i]=(v===1)?rnd():0}
-function sample(){T.fill(0);snow.fill(0);
- rect(10,20,66,22,1);rect(10,6,16,14,1);
- rect(82,40,15,22,2);
- rect(50,26,12,9,3);rect(30,32,3,3,3);
- BP=[{x:.5,y:.5},{x:11.7,y:.5},{x:11.7,y:7.7},{x:6,y:7.7},{x:.5,y:5.9}];closed=true;buildIN();
- B=null;reset()}
-function reset(){
- B=null;BAD.fill(0);setHome();hd=false;
- for(let i=0;i<T.length;i++)snow[i]=(T[i]===1)?(snow[i]>0?snow[i]:rnd()):0;
- const hx=HOME?HOME.x:1,hy=HOME?HOME.y:1;
- R={x:hx,y:hy,th:0,load:0,queue:[],segs:[],plan:[],cur:null,resume:null,needDump:false,phase:'work',home:false,done:false,err:false,t:0,dist:0,trips:0,started:false,spill:0,replans:0,hist:[{x:hx,y:hy,th:0}],back:0,fails:0,failMode:''};
- running=false;$('run').textContent='▶ 走行開始';
- countZone();
- msg('');stats();draw()}
-function countZone(){total0=0;zone0=0;for(let i=0;i<T.length;i++)if(T[i]===1&&IN[i]){total0+=snow[i];zone0++}}
-function msg(s){$('msg').textContent=s}
+    <h3>測位情報</h3>
+    <div id="result">
+      まだ位置情報がありません
+    </div>
 
-// ---- 敷地境界 ----
-function pip(x,y){let ins=false;const n=BP.length;
- for(let i=0,j=n-1;i<n;j=i++){const a=BP[i],b=BP[j];
-  if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)ins=!ins}
- return ins}
-function buildIN(){IN.fill(0);if(!closed||BP.length<3)return;
- for(let r=0;r<H;r++)for(let c=0;c<W;c++)IN[idx(c,r)]=pip((c+.5)*CS,(r+.5)*CS)?1:0}
-function closeB(){
- if(BP.length<3){msg('境界は3点以上で囲んでください。');return}
- closed=true;buildIN();reset();msg('敷地境界を設定しました。次に除雪範囲と雪置き場を敷地内に塗ってください。')}
-function clearB(){BP=[];closed=false;IN.fill(0);reset()}
-function addVertex(e){
- const rc=cv.getBoundingClientRect(),x=(e.clientX-rc.left)/rc.width*W*CS,y=(e.clientY-rc.top)/rc.height*H*CS;
- if(closed){BP=[];closed=false;IN.fill(0);B=null;hd=true}
- if(BP.length>=3&&Math.hypot(x-BP[0].x,y-BP[0].y)<0.35){closeB();return}
- const l=BP[BP.length-1];if(l&&Math.hypot(x-l.x,y-l.y)<0.1)return;
- BP.push({x,y});msg('頂点 '+BP.length+' 個。最初の点の近くをクリック(またはダブルクリック/「境界を閉じる」)で確定します。');draw()}
+    <h3>NMEAデータ <span class="term-help" title="NMEAは、GNSS受信機などが位置情報を送るためのデータ形式です。">?</span></h3>
+    <pre id="log">受信機を接続するとここに表示されます。</pre>
+  </div>
+  <div id="mapZoneControls" class="panel">
+    <p class="eyebrow">01 / FIELD SETUP</p>
+    <strong>雪を動かす範囲を描く</strong>
+    <p class="sub">除雪範囲は地図をクリックして線で囲み「範囲を確定」します。範囲内には設定した積雪深の雪があるものとして除雪します。雪置き場・消しゴムは選択後に地図をドラッグして塗ります。</p>
+    <div class="row" id="mapPaintTools">
+      <button type="button" data-paint="work"><span class="paint-swatch sw-work"></span>除雪範囲（線で囲む）</button>
+      <button type="button" id="finishWorkArea" hidden disabled>範囲を確定</button>
+      <button type="button" id="cancelWorkArea" hidden>線を取り消す</button>
+      <button type="button" data-paint="dump"><span class="paint-swatch sw-dump"></span>雪置き場</button>
+      <button type="button" data-paint="start"><span class="paint-swatch sw-start"></span>除雪機の初期地点</button>
+      <button type="button" data-paint="erase">消しゴム</button>
+      <label>塗りブラシ幅 <input type="range" id="mapBrush" min="2" max="20" step="2" value="10"><span id="mapBrushValue">10 m</span></label>
+      <button id="resetSnowZone" type="button">グラウンドの初期設定に戻す</button>
+    </div>
+    <p id="mapZoneStatus" role="status" aria-live="polite">除雪範囲は線で囲み、雪置き場は塗りブラシで指定できます。</p>
+  </div>
+  <div class="map-stage">
+    <div class="map-caption">
+      <span><b>FIELD MAP</b> / 長岡高専グラウンド</span>
+      <span>37°26′02.2″N &nbsp; 138°53′15.6″E</span>
+    </div>
+    <div id="map"></div>
+    <div class="map-legend" aria-label="地図の凡例">
+      <span><i class="legend-swatch un cleared-pattern"></i>未除雪</span>
+      <span><i class="legend-swatch cleared cleared-pattern"></i>除雪済み</span>
+      <span><i class="legend-swatch dump dump-pattern"></i>雪置き場</span>
+    </div>
+  </div>
+  <div id="demoMapControls" class="map-run-controls">
+    <button class="go" id="run" type="button"><span class="run-glyph" aria-hidden="true">▶</span> 走行開始</button>
+    <label class="speed-control">デモ速度 <input type="range" id="spd" min="1" max="30" value="8" aria-label="デモの進行倍率"><span id="spdv">8x</span></label>
+    <button id="stopDemo" type="button">停止してリセット</button>
+    <button id="followToggle" type="button">追従: ON</button>
+  </div>
 
-// ---- 経路計画 ----
-function inflate(){B=new Float32Array(W*H).fill(99);BO=new Float32Array(W*H).fill(99);const K=8;
- for(let r=0;r<H;r++)for(let c=0;c<W;c++){const i=idx(c,r),ob=T[i]===3,out=!IN[i];if(!ob&&!out)continue;
-  if(out){let deep=true;
-   for(let dr=-1;dr<=1&&deep;dr++)for(let dc=-1;dc<=1;dc++){const cc=c+dc,rr=r+dr;if(inb(cc,rr)&&IN[idx(cc,rr)]){deep=false;break}}
-   if(deep&&!ob){BO[i]=-BM;continue}}
-  for(let dr=-K;dr<=K;dr++)for(let dc=-K;dc<=K;dc++){const cc=c+dc,rr=r+dr;
-   if(!inb(cc,rr))continue;const d=Math.hypot(dc,dr),j=idx(cc,rr);
-   if(ob&&d<B[j])B[j]=d;
-   if(out){const e=d-BM;if(e<BO[j])BO[j]=e}}}
- for(let i=0;i<B.length;i++)if(BO[i]<B[i])B[i]=BO[i]}
-function setHome(){if(!B)inflate();HOME=null;
- for(let s=0;s<W+H&&!HOME;s++)for(let r=0;r<=s&&r<H;r++){const c=s-r;
-  if(c<W&&B[idx(c,r)]>=CLR+1){HOME={x:c*CS+CS/2,y:r*CS+CS/2};break}}}
-const needCell=i=>T[i]===1&&IN[i]===1&&snow[i]>0.004;
-const blk=i=>T[i]===3||T[i]===2||!IN[i]||BAD[i]>=2;
-function needLeft(){for(let i=0;i<T.length;i++)if(needCell(i))return true;return false}
-function planAt(off){
- if(!B)inflate();
- let r0=H,r1=-1;
- for(let r=0;r<H;r++)for(let c=0;c<W;c++)if(needCell(idx(c,r))){r0=Math.min(r0,r);r1=Math.max(r1,r)}
- if(r1<0)return {lanes:[],cover:0};
- const y0=r0*CS,y1=(r1+1)*CS,lanes=[],step=BW-0.06,hw=BW/2;
- let yc=Math.max(hw,y0+hw-off),li=0,cover=0;
- while(true){
-  const y=Math.min(yc,Math.max(y0+hw,y1-hw));
-  const ra=Math.max(0,Math.floor((y-hw)/CS)),rb=Math.min(H-1,Math.floor((y+hw-1e-6)/CS));
-  const segs=[];let s=-1,cnt=0;
-  for(let c=0;c<=W;c++){
-   let ok=false,zc=0;
-   if(c<W){let bad=false;
-    for(let r=ra;r<=rb;r++){const i=idx(c,r);if(blk(i))bad=true;if(needCell(i))zc++}
-    ok=zc>0&&!bad}
-   if(ok){if(s<0){s=c;cnt=0}cnt+=zc}
-   if(!ok&&s>=0){if(c-s>=3)segs.push({sx:s*CS+CS/2,ex:c*CS-CS/2,y,ra,rb,cnt});s=-1}
-  }
-  if(li%2===1)segs.reverse().forEach(g=>{const a=g.sx;g.sx=g.ex;g.ex=a});
-  segs.forEach(g=>{const d=g.ex>=g.sx?1:-1;let k=0;
-   while(k<8){const c=Math.floor((g.sx-d*(k+1)*CS)/CS);if(c<0||c>=W)break;let bad=false;
-    for(let r=g.ra;r<=g.rb;r++){if(blk(idx(c,r))){bad=true;break}}
-    if(bad)break;k++}
-   let a=g.sx-d*Math.min(0.4,Math.max(0,k-4)*CS);
-   let b=g.ex-d*0.4;if((b-a)*d<0)b=a;
-   while((b-a)*d>0&&BO[cellOf({x:a,y:g.y})]<CLR)a+=d*CS;
-   while((b-a)*d>0&&BO[cellOf({x:b,y:g.y})]<CLR)b-=d*CS;
-   if(BO[cellOf({x:a,y:g.y})]<CLR||BO[cellOf({x:b,y:g.y})]<CLR)return;
-   lanes.push({sx:a,ex:b,y:g.y});cover+=g.cnt});
-  li++;if(y>=y1-hw-0.01||y>=Math.max(y0+hw,y1-hw)-1e-6&&yc>=y1-hw)break;
-  yc+=step;
- }
- return {lanes,cover}}
-function plan(replan){
- if(!replan)return planAt(0).lanes;
- let best=null;
- for(let k=0;k<6;k++){const r=planAt(k*(BW-0.06)/6);if(!best||r.cover>best.cover)best=r}
- return best.cover>=3?best.lanes:[]}
+  <section id="snowplowDemo" aria-labelledby="snowplowTitle">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">02 / MACHINE READOUT</p>
+        <h2 id="snowplowTitle">走行データ</h2>
+      </div>
+      <p class="sub">地図で決めた範囲を、機体がどこまで片づけたか。</p>
+    </div>
 
-function Heap(){const a=[];return{
- n:()=>a.length,
- push(d,i){a.push([d,i]);let k=a.length-1;while(k>0){const p=(k-1)>>1;if(a[p][0]<=a[k][0])break;[a[p],a[k]]=[a[k],a[p]];k=p}},
- pop(){const t=a[0],l=a.pop();if(a.length){a[0]=l;let k=0;for(;;){let m=k;const x=2*k+1,y=x+1;
-  if(x<a.length&&a[x][0]<a[m][0])m=x;if(y<a.length&&a[y][0]<a[m][0])m=y;if(m===k)break;[a[m],a[k]]=[a[k],a[m]];k=m}}return t}}}
+    <div class="card" hidden>
+      <div class="row" id="tools">
+        <button data-t="4" class="on"><span class="sw sw-boundary"></span>敷地境界(線)</button>
+        <button data-t="1"><span class="sw sw-work"></span>除雪範囲</button>
+        <button data-t="2"><span class="sw sw-dump"></span>雪置き場</button>
+        <button data-t="3"><span class="sw sw-obstacle"></span>障害物</button>
+        <button data-t="0">消しゴム</button>
+        <label>ブラシ <input type="range" id="brush" min="1" max="6" value="2"></label>
+        <button id="bclose">境界を閉じる</button>
+        <button id="bclr">境界を消す</button>
+      </div>
+    </div>
 
-// ブレード幅(6セル)が1ステップで集める雪の量[m³]。進行方向に垂直な6セルを数える
-function sweep(c,r,dc,dr){let v=0;const k=(dc&&dr)?0.7071:1;
- for(let t=-2.5;t<=2.5;t+=1){const cc=c+Math.round(-dr*t*k),rr=r+Math.round(dc*t*k);
-  if(!inb(cc,rr))continue;const i=idx(cc,rr);
-  if(T[i]===1&&IN[i]&&snow[i]>0&&snow[i]<=BH)v+=snow[i]}
- return v*CS*CS}
-function dijkstra(a,b){
- if(!B)inflate();
- const si=cellOf(a),gi=b?cellOf(b):-1;
- const sc=si%W,sr=(si/W)|0,gc=gi>=0?gi%W:0,gr=gi>=0?(gi/W)|0:0;
- const tolS=Math.max(1,Math.min(CLR,B[si])),tolG=gi>=0?Math.max(1,Math.min(CLR,B[gi])):CLR;
- const okc=(c,r)=>{const j=idx(c,r);if(!IN[j])return false;
-  const b=B[j];if(b>=CLR)return true;
-  if(b>=tolS&&Math.hypot(c-sc,r-sr)<=5)return true;
-  return gi>=0&&b>=tolG&&Math.hypot(c-gc,r-gr)<=5};
- const aware=$('aware').checked,lf=Math.max(0,Math.min(1,R.load/CAP));
- const dist=new Float64Array(W*H).fill(Infinity),prev=new Int32Array(W*H).fill(-1),hp=Heap();
- dist[si]=0;hp.push(0,si);
- while(hp.n()){
-  const [d,i]=hp.pop();if(d>dist[i])continue;if(i===gi)break;
-  const c=i%W,r=(i/W)|0;
-  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){if(!dc&&!dr)continue;
-   const nc=c+dc,nr=r+dr;if(!inb(nc,nr))continue;const j=idx(nc,nr);
-   if(!okc(nc,nr))continue;
-   if(dc&&dr&&(!okc(c+dc,r)||!okc(c,r+dr)))continue;
-   const w=((dc&&dr)?1.4142:1)*CS;let cost=w;
-   if(B[j]<SOFT)cost+=w*(SOFT-B[j])*0.5;
-   if(BAD[j])cost+=w*6*BAD[j];
-   // 除雪範囲は空荷でも必ず除雪して通るので、集める雪の量に応じてコストを加える(満載に近いほど重い)
-   if(aware&&T[j]===1)cost+=sweep(nc,nr,dc,dr)*KS*(0.05+lf*1.1);
-   const nd=d+cost;if(nd<dist[j]){dist[j]=nd;prev[j]=i;hp.push(nd,j)}}}
- return {dist,prev}}
-function route(a,b,mode){
- const gi=cellOf(b),res=dijkstra(a,b);
- if(!isFinite(res.dist[gi]))return null;
- const p=[];for(let i=gi;i>=0;i=res.prev[i])p.push(i);p.reverse();
- const out=[];
- for(let k=1;k<p.length;k++){
-  const i=p[k],c=i%W,r=(i/W)|0;
-  if(k<p.length-1){const n=p[k+1],pc=p[k-1];
-   if((c-(pc%W))===((n%W)-c)&&(r-((pc/W)|0))===(((n/W)|0)-r))continue}
-  out.push({x:c*CS+CS/2,y:r*CS+CS/2,mode})}
- out.push({x:b.x,y:b.y,mode});return out}
-function bestDump(){const res=dijkstra(R,null);let best=null,bs=Infinity;
- for(let i=0;i<T.length;i++)if(T[i]===2&&IN[i]&&isFinite(res.dist[i])){
-  const s=res.dist[i]+snow[i]*6;if(s<bs){bs=s;best={x:(i%W)*CS+CS/2,y:((i/W)|0)*CS+CS/2}}}
- return best}
+    <div class="card" hidden>
+      <canvas id="cv" width="600" height="396"></canvas>
+    </div>
 
-// ---- 動作 ----
-function decide(){
- if(R.phase==='dumping'){R.phase='work';
-  if(R.resume){const p=R.resume;R.resume=null;const rt=route(R,p,'move');
-   if(rt&&R.cur){R.queue=rt.concat([{x:R.cur.ex,y:R.cur.y,mode:'work',end:true}]);return}
-   R.cur=null}}
- if(R.needDump){R.needDump=false;const d=bestDump();
-  const rt=d?route(R,d,'carry'):null;
-  if(!rt){R.done=true;R.err=true;msg('雪置き場へ敷地内の安全な経路で到達できないため停止しました。');return}
-  R.queue=rt.concat([{x:d.x,y:d.y,mode:'dump'}]);R.phase='dumping';return}
- if(R.segs.length){R.cur=R.segs.shift();
-  const rt=route(R,{x:R.cur.sx,y:R.cur.y},'move');
-  if(!rt){R.cur=null;return decide()}
-  R.queue=rt.concat([{x:R.cur.ex,y:R.cur.y,mode:'work',end:true}]);return}
- if(R.replans<MAXRE&&needLeft()){R.replans++;const s=plan(true);
-  if(s.length){R.segs=s;R.plan=s.map(g=>({...g}));return decide()}}
- if(R.load>0.001){R.needDump=true;R.resume=null;return decide()}
- if(!R.home){R.home=true;const rt=HOME?route(R,HOME,'move'):null;R.queue=rt||[];return}
- R.done=true}
-// 除雪範囲の上を走っている間は、作業・空荷・運搬のどの走行でも雪を集める
-function pickup(){
- const nx=-Math.sin(R.th),ny=Math.cos(R.th),fx=Math.cos(R.th)*0.4,fy=Math.sin(R.th)*0.4;
- for(let t=-BW/2;t<=BW/2;t+=0.06){
-  const c=Math.floor((R.x+fx+nx*t)/CS),r=Math.floor((R.y+fy+ny*t)/CS);
-  if(!inb(c,r))continue;const i=idx(c,r);
-  if(T[i]===1&&IN[i]&&snow[i]>0&&snow[i]<=BH&&R.load+snow[i]*CS*CS<=CAP){R.load+=snow[i]*CS*CS;snow[i]=0}}}
-// 走行中に満杯になったら、その場で雪置き場へ向かう
-function checkFull(mode){
- if(R.load<CAP-0.006||R.needDump||R.phase==='dumping'||mode==='dump')return;
- if(mode==='work'&&R.cur)R.resume={x:R.x,y:R.y};
- else{R.resume=null;
-  if(mode==='move'){if(R.cur){R.segs.unshift(R.cur);R.cur=null}else R.home=false}}
- R.needDump=true;R.queue=[]}
-function spill(dm){
- if(R.load<CAP*0.97)return;
- const nx=-Math.sin(R.th),ny=Math.cos(R.th),cells=new Set();let n=0;
- for(let t=-BW/2;t<=BW/2+1e-9;t+=CS/2){n++;
-  const c=Math.floor((R.x+nx*t)/CS),r=Math.floor((R.y+ny*t)/CS);
-  if(inb(c,r)&&T[idx(c,r)]===1&&IN[idx(c,r)]&&snow[idx(c,r)]>0.004)cells.add(idx(c,r))}
- if(!cells.size)return;
- const vol=Math.min(R.load,SPILL*(R.load/CAP)*dm*cells.size/n);
- const per=vol/cells.size/(CS*CS);
- cells.forEach(i=>snow[i]+=per);R.load-=vol;R.spill+=vol}
-function unload(dt){
- const amt=Math.min(R.load,0.05*dt);const cells=[];
- const rc=Math.round(0.6/CS);const c0=Math.floor(R.x/CS),r0=Math.floor(R.y/CS);
- for(let dr=-rc;dr<=rc;dr++)for(let dc=-rc;dc<=rc;dc++)if(inb(c0+dc,r0+dr)&&T[idx(c0+dc,r0+dr)]===2&&IN[idx(c0+dc,r0+dr)])cells.push(idx(c0+dc,r0+dr));
- if(!cells.length){R.load=0;return}
- cells.forEach(i=>snow[i]+=amt/cells.length/(CS*CS));R.load-=amt}
-function inside(x,y){const c=Math.floor(x/CS),r=Math.floor(y/CS);return inb(c,r)&&IN[idx(c,r)]===1}
-function footOK(){const c=Math.cos(R.th),s=Math.sin(R.th);
- for(const [a,b] of [[0,0],[-.36,-.36],[-.36,.36],[.36,-.36],[.36,.36],[.36,0],[-.36,0],[0,-.36],[0,.36]])
-  if(!inside(R.x+a*c-b*s,R.y+a*s+b*c))return false;
- return true}
-// 境界を越えかけた地点とその前方を「危険」として記録し、以後の経路・レーン計画で避ける
-function markBad(x,y,th){
- for(const [px,py] of [[x,y],[x+Math.cos(th)*0.4,y+Math.sin(th)*0.4]]){
-  const c0=Math.floor(px/CS),r0=Math.floor(py/CS);
-  for(let dr=-3;dr<=3;dr++)for(let dc=-3;dc<=3;dc++){const c=c0+dc,r=r0+dr;
-   if(inb(c,r)&&dc*dc+dr*dr<=9){const i=idx(c,r);BAD[i]=Math.min(250,BAD[i]+2)}}}}
-// 走ってきた軌跡を逆にたどって後退する
-function backUp(dm){let rem=dm;
- while(rem>0&&R.hist.length){const p=R.hist[R.hist.length-1],d=Math.hypot(p.x-R.x,p.y-R.y);
-  if(d<=rem){R.x=p.x;R.y=p.y;R.th=p.th;R.hist.pop();rem-=d;R.dist+=d;R.back-=d}
-  else{R.x+=(p.x-R.x)/d*rem;R.y+=(p.y-R.y)/d*rem;R.dist+=rem;R.back-=rem;rem=0}}
- if(!R.hist.length)R.back=0}
-function afterBack(){const m=R.failMode;
- if(m==='work')R.cur=null;
- else if(m==='carry'){R.needDump=true;R.phase='work'}
- else if(m==='move'){
-  if(R.cur){if((R.cur.tries=(R.cur.tries||0)+1)<=2)R.segs.unshift(R.cur);R.cur=null}
-  else R.home=false}
- R.queue=[]}
-function adv(dm,dt){
- if(R.back>0){backUp(dm);if(R.back<=0){R.back=0;afterBack()}return}
- if(!R.queue.length){decide();if(!R.queue.length)return}
- const w=R.queue[0];
- if(w.mode==='dump'){unload(dt);if(R.load<=1e-5){R.load=0;R.trips++;R.queue.shift()}return}
- const ox=R.x,oy=R.y,oth=R.th,od=R.dist;
- const dx=w.x-R.x,dy=w.y-R.y,d=Math.hypot(dx,dy);let mv=0;
- let pv=false;
- if(d>0.02){const a=Math.atan2(dy,dx);let da=a-R.th;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;if(Math.abs(da)>0.6)pv=true;R.th+=da*0.35}
- if(pv){}
- else if(d<=dm){R.x=w.x;R.y=w.y;mv=d;R.dist+=d;R.queue.shift();if(w.end)R.cur=null}
- else{R.x+=dx/d*dm;R.y+=dy/d*dm;mv=dm;R.dist+=dm}
- if(!footOK()){
-  const fx=R.x,fy=R.y,fth=R.th;
-  R.x=ox;R.y=oy;R.th=oth;R.dist=od;
-  markBad(fx,fy,fth);R.fails++;R.queue=[];
-  if(R.fails>FAILMAX){R.done=true;R.err=true;msg('敷地内で安全に進める経路が見つからず停止しました。');return}
-  R.failMode=w.mode;
-  if(R.load>1e-4){afterBack();msg('雪を積んでいるため後退せず、その場で向きを変えて別ルートに切り替えます。');return}
-  R.back=BACK;
-  msg('機体が敷地の外へ出そうになったため、後退して別ルートに切り替えます。');return}
- const lp=R.hist[R.hist.length-1];
- if(!lp||Math.hypot(lp.x-R.x,lp.y-R.y)>=0.03){R.hist.push({x:R.x,y:R.y,th:R.th});if(R.hist.length>60)R.hist.shift()}
- if(w.mode==='carry'&&R.load>1e-6)spill(mv);
- if(mv>0){pickup();checkFull(w.mode)}}
+    <div class="card">
+      <h3>③ 条件を設定</h3>
+      <div class="row action-row">
+        <button id="smp" class="sample-button" type="button">サンプルで今すぐ体験</button>
+        <button id="rst" type="button">走行結果をリセット</button>
+        <button id="clr" class="danger-button" type="button">マップ全消去</button>
+        <label>積雪深 <input type="range" id="depth" min="3" max="30" value="10"><span id="depv">10 cm</span></label>
+        <label><input type="checkbox" id="aware" checked>通過する雪の加算を考慮して経路を選ぶ</label>
+      </div>
+      <h3 class="stats-heading">④ 除雪状況</h3>
+      <div class="primary-stats">
+        <div class="primary-stat progress-stat">
+          <span>除雪進捗</span><b id="s_p">0%</b>
+          <div class="bar"><i id="pg"></i></div>
+        </div>
+        <div class="primary-stat">
+          <span>作業予測時間 <span class="muted">(実時間換算)</span></span>
+          <b id="s_eta">走行開始後に表示</b>
+        </div>
+        <div class="primary-stat">
+          <span>積載量</span><b id="s_l">走行開始後に表示</b>
+          <div class="bar load-bar"><i id="loadProgress"></i></div>
+        </div>
+      </div>
+      <div id="msg" role="status" aria-live="polite"></div>
+      <details class="detail-stats">
+        <summary>詳細統計を表示</summary>
+        <div class="stats">
+          <div>経過時間 <span class="muted">(実時間換算)</span><b id="s_t">走行開始後に表示</b></div>
+          <div>除雪範囲の面積 / 総雪量<b id="s_z">走行開始後に表示</b></div>
+          <div>残りの雪量<b id="s_m">走行開始後に表示</b></div>
+          <div>運搬回数<b id="s_n">走行開始後に表示</b></div>
+          <div>走行距離<b id="s_d">走行開始後に表示</b></div>
+          <div>運搬中に落とした雪<b id="s_a">走行開始後に表示</b></div>
+          <div>再除雪レーン計画<b id="s_r">走行開始後に表示</b></div>
+          <div>境界手前での後退<b id="s_b">走行開始後に表示</b></div>
+        </div>
+      </details>
+    </div>
+    <details class="explanation">
+      <summary>仕組みを見る</summary>
+      <div class="explanation-content">
+        <h3>機体仕様</h3>
+        <ul><li>本体: 72 cm × 72 cm</li><li>ブレード幅: 72 cm</li><li>ブレード高さ: 52 cm</li><li>雪の密度: 300 kg/m³</li></ul>
+        <h3>動作ルール</h3>
+        <ul>
+          <li>除雪範囲を往復し、満杯になると雪置き場へ運びます。</li>
+          <li>空荷でも除雪範囲を通ると雪を集めるため、通過分を見込んで経路を選びます。</li>
+          <li>敷地境界の手前では、空荷なら後退し、積載中なら向きを変えて別ルートを進みます。</li>
+          <li>雪を落とすのは、満載で未除雪の場所を通るときだけです。</li>
+        </ul>
+      </div>
+    </details>
+  </section>
 
-function tick(ts){
- if(running&&!R.done){const dt=Math.min(0.05,(ts-last)/1000)*$('spd').value;
-  const n=Math.max(1,Math.ceil(V0*dt/0.04));
-  for(let k=0;k<n;k++){adv(V0*dt/n,dt/n);R.t+=dt/n;if(R.done)break}
-  if(R.done){running=false;$('run').textContent='▶ 走行開始';stats();
-   if(!R.err)msg('走行を終了しました。除雪進捗 '+$('s_p').textContent+'(運搬中に落とした雪 '+Math.round(R.spill*1000)+' L、再除雪の計画 '+R.replans+' 回、後退 '+R.fails+' 回)。境界付近は安全のため一部を除雪しない場合があります。')}
-  stats()}
- if(RX.feed&&running)rxPush({x:R.x,y:R.y,th:R.th,load:R.load});
- last=ts;draw();rxDraw();requestAnimationFrame(tick)}
+  <script>
+    // 地図を初期化
+    const snowGround = [37.4339323, 138.8876747];
+    const map = L.map("map").setView(snowGround, 17);
 
-function start(){
- if(R.done)reset();
- if(!R.started){
-  if(!closed){msg('敷地の境界が未設定です。「敷地境界(線)」で角を順にクリックして囲んでください。');return}
-  if(hd){B=null;setHome();hd=false;R.x=HOME?HOME.x:R.x;R.y=HOME?HOME.y:R.y;R.hist=[{x:R.x,y:R.y,th:R.th}]}
-  if(!HOME){msg('敷地内に機体が置ける場所がありません。敷地を広げてください。');return}
-  countZone();
-  let hasZ=false,hasD=false;for(let i=0;i<T.length;i++){if(T[i]===1&&IN[i])hasZ=true;if(T[i]===2&&IN[i])hasD=true}
-  if(!hasZ){msg('敷地内に除雪範囲がありません。「除雪範囲」で敷地内を塗ってください。');return}
-  if(!hasD){msg('敷地内に雪置き場がありません。「雪置き場」で敷地内を塗ってください。');return}
-  inflate();R.segs=plan();R.plan=R.segs.map(s=>({...s}));R.started=true;
-  if(!R.segs.length){msg('走行できるレーンがありません(範囲が狭すぎるか、境界・障害物で塞がれています)。');R.started=false;return}
-  msg('走行レーン数: '+R.segs.length)}
- running=!running;$('run').textContent=running?'⏸ 一時停止':'▶ 再開'}
+    // OpenStreetMapを背景地図に使用
+    L.tileLayer(
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        maxNativeZoom: 19,
+        maxZoom: 22,
+        attribution: "&copy; OpenStreetMap contributors"
+      }
+    ).addTo(map);
 
-// ---- 描画 ----
-function draw(){
- if(hd&&R&&!R.started){B=null;setHome();hd=false;if(HOME){R.x=HOME.x;R.y=HOME.y;R.hist=[{x:R.x,y:R.y,th:R.th}]}}
- const cols=['#cdd4da','#7d8892','#c9a063','#4a545e'];
- for(let r=0;r<H;r++)for(let c=0;c<W;c++){const i=idx(c,r),t=T[i];
-  ctx.fillStyle=cols[t];ctx.fillRect(c*PX,r*PX,PX,PX);
-  const s=snow[i];
-  if(s>0.004){const over=s>BH;ctx.fillStyle=over?'rgba(255,120,120,.85)':'rgba(255,255,255,'+Math.min(1,0.4+s*1.6).toFixed(2)+')';ctx.fillRect(c*PX,r*PX,PX,PX)}
-  if(closed&&!IN[i]){ctx.fillStyle='rgba(20,25,30,.5)';ctx.fillRect(c*PX,r*PX,PX,PX)}}
- const m=PX/CS;
- if(R.plan.length){ctx.strokeStyle='rgba(30,110,200,.55)';ctx.setLineDash([4,3]);ctx.lineWidth=1;
-  R.plan.forEach(s=>{ctx.beginPath();ctx.moveTo(s.sx*m,s.y*m);ctx.lineTo(s.ex*m,s.y*m);ctx.stroke()});ctx.setLineDash([])}
- if(R.queue.length){let px=R.x,py=R.y;ctx.lineWidth=2;ctx.setLineDash([]);
-  for(const w of R.queue){if(w.mode==='dump'||w.mode==='work')break;
-   ctx.strokeStyle=w.mode==='carry'?'rgba(232,112,10,.9)':'rgba(42,143,74,.9)';
-   ctx.beginPath();ctx.moveTo(px*m,py*m);ctx.lineTo(w.x*m,w.y*m);ctx.stroke();px=w.x;py=w.y}}
- if(BP.length){ctx.strokeStyle='#d11a5a';ctx.fillStyle='#d11a5a';ctx.lineWidth=2.5;ctx.setLineDash([]);
-  ctx.beginPath();BP.forEach((p,k)=>k?ctx.lineTo(p.x*m,p.y*m):ctx.moveTo(p.x*m,p.y*m));
-  if(closed)ctx.closePath();ctx.stroke();
-  BP.forEach(p=>{ctx.beginPath();ctx.arc(p.x*m,p.y*m,3.5,0,7);ctx.fill()})}
- if(HOME){ctx.fillStyle='#2a8f4a';ctx.font='11px sans-serif';ctx.fillText('H',HOME.x*m-3,HOME.y*m-14)}
- ctx.save();ctx.translate(R.x*m,R.y*m);ctx.rotate(R.th);
- ctx.fillStyle='#e8700a';ctx.fillRect(-0.36*m,-0.36*m,0.72*m,0.72*m);
- ctx.fillStyle='#222';ctx.fillRect(-0.3*m,-0.36*m,0.6*m,0.08*m);ctx.fillRect(-0.3*m,0.28*m,0.6*m,0.08*m);
- ctx.fillStyle='#f2f2f2';ctx.strokeStyle='#333';ctx.lineWidth=1;
- ctx.fillRect(0.3*m,-BW/2*m,0.06*m,BW*m);ctx.strokeRect(0.3*m,-BW/2*m,0.06*m,BW*m);
- ctx.restore();
- ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(R.x*m-14,R.y*m-0.5*m-8,28,5);
- ctx.fillStyle='#fff';ctx.fillRect(R.x*m-14,R.y*m-0.5*m-8,28*Math.min(1,R.load/CAP),5)}
-function stats(){
- let rem=0,rv=0;for(let i=0;i<T.length;i++)if(needCell(i)){rem++;rv+=snow[i]*CS*CS}
- const p=zone0?Math.round((1-rem/zone0)*100):0;
- $('s_p').textContent=p+'%';$('pg').style.width=p+'%';
- const t=Math.floor(R.t);$('s_t').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
- $('s_l').textContent=Math.round(R.load*1000)+' L ('+(R.load*KG).toFixed(1)+' kg)';$('s_n').textContent=R.trips;$('s_d').textContent=R.dist.toFixed(0)+' m';
- $('s_a').textContent=Math.round(R.spill*1000)+' L';$('s_m').textContent=Math.round(rv*1000)+' L';$('s_z').textContent=(zone0*CS*CS).toFixed(1)+' m² / '+Math.round(total0*CS*CS*1000)+' L';$('s_r').textContent=R.replans+' 回';$('s_b').textContent=R.fails+' 回'}
+    // マーカーと移動経路
+    let marker = L.marker(snowGround).addTo(map).bindTooltip("SLAS位置（未受信）");
+    let positions = [];
+    let followEnabled = true;
+    let hasCenteredOnPosition = false;
+    const minRoutePointDistanceMeters = 1.5;
+    const maxRoutePoints = 5000;
+    let route = L.polyline([], {
+      color: "blue",
+      weight: 4
+    }).addTo(map);
 
-// ---- マップ編集 ----
-let drawing=false;
-function paint(e){
- const rc=cv.getBoundingClientRect(),c0=Math.floor((e.clientX-rc.left)/rc.width*W),r0=Math.floor((e.clientY-rc.top)/rc.height*H);
- const b=+$('brush').value-1;
- for(let dr=-b;dr<=b;dr++)for(let dc=-b;dc<=b;dc++){const c=c0+dc,r=r0+dr;
-  if(inb(c,r)){const i=idx(c,r);if(T[i]!==tool){set(c,r,tool)}}}
- B=null;hd=true;countZone()}
-cv.addEventListener('pointerdown',e=>{if(R.started)return msgLock();
- if(tool===4){addVertex(e);return}
- drawing=true;cv.setPointerCapture(e.pointerId);paint(e)});
-cv.addEventListener('pointermove',e=>{if(drawing)paint(e)});
-cv.addEventListener('pointerup',()=>{drawing=false});
-cv.addEventListener('dblclick',()=>{if(tool===4&&!closed&&!R.started){if(BP.length>3)BP.pop();closeB()}});
-function msgLock(){msg('走行中・走行後はマップを編集できません。「リセット」を押してください。')}
-document.querySelectorAll('#tools button[data-t]').forEach(b=>b.onclick=()=>{
- document.querySelectorAll('#tools button[data-t]').forEach(x=>x.classList.remove('on'));b.classList.add('on');tool=+b.dataset.t;
- if(tool===4)msg('敷地の角を順にクリックして線を引き、最初の点の近くをクリック(またはダブルクリック)で閉じます。')});
-$('bclose').onclick=()=>{if(R.started)return msgLock();if(!closed)closeB()};
-$('bclr').onclick=()=>{if(R.started)return msgLock();clearB();msg('敷地境界を消しました。')};
-$('run').onclick=start;
-$('rst').onclick=()=>{for(let i=0;i<T.length;i++)if(T[i]===1)snow[i]=rnd();else if(T[i]===2)snow[i]=0;B=null;reset()};
-$('smp').onclick=sample;
-$('clr').onclick=()=>{T.fill(0);snow.fill(0);BP=[];closed=false;IN.fill(0);B=null;reset()};
-$('spd').oninput=()=>{$('spdv').textContent=$('spd').value+'x'};
-$('depth').oninput=()=>{$('depv').textContent=$('depth').value+' cm';if(R.started)return msgLock();for(let i=0;i<T.length;i++)if(T[i]===1)snow[i]=rnd();B=null;reset()};
+    let port = null;
+    let reader = null;
+    let keepReading = false;
+    let bluetoothDevice = null;
+    let bluetoothCharacteristic = null;
+    const logLines = [];
+    const maxLogLines = 200;
+    let logRenderTimer = null;
 
-// ---- 位置情報受信 ----
-const rxc=$('rxcv').getContext('2d'),RX={p:null,trail:[],n:0,ws:null,feed:false,t:0};
-function rxPush(o){if(!o)return false;const x=+o.x,y=+o.y;if(!isFinite(x)||!isFinite(y))return false;
- const th=isFinite(+o.th)?+o.th:(RX.p?RX.p.th:0);
- const load=o.load_l!=null?o.load_l/1000:(+o.load||0);
- RX.p={x,y,th,load};RX.n++;RX.t=performance.now();
- const l=RX.trail[RX.trail.length-1];
- if(!l||Math.hypot(l.x-x,l.y-y)>0.02){RX.trail.push({x,y});if(RX.trail.length>3000)RX.trail.shift()}
- return true}
-function rxParse(s){s=s.trim();if(!s)return false;
- try{const o=JSON.parse(s);return Array.isArray(o)?o.map(rxPush).some(Boolean):rxPush(o)}catch(e){}
- const a=s.split(/[,\s]+/).map(Number);
- return a.length>=2&&rxPush({x:a[0],y:a[1],th:a[2],load:a[3]})}
-function rxMsg(s){$('rxm').textContent=s}
-function rxDisc(){if(RX.ws){const w=RX.ws;RX.ws=null;w.close()}}
-function rxConn(){rxDisc();const u=$('rxurl').value.trim();if(!u)return rxMsg('接続先URLを入力してください。');
- try{const w=new WebSocket(u);RX.ws=w;rxMsg('接続中…');
-  w.onopen=()=>rxMsg('接続しました');
-  w.onmessage=e=>String(e.data).split('\n').forEach(rxParse);
-  w.onerror=()=>rxMsg('接続に失敗しました(公開ページでは外部への接続が制限される場合があります)');
-  w.onclose=()=>{if(RX.ws===w){RX.ws=null;rxMsg('切断しました')}}
- }catch(e){rxMsg('接続できません: '+e.message)}}
-function rxDraw(){if($('rxV').hidden)return;
- const m=PX/CS,cols=['#cdd4da','#7d8892','#c9a063','#4a545e'];
- for(let r=0;r<H;r++)for(let c=0;c<W;c++){const i=idx(c,r);
-  rxc.fillStyle=cols[T[i]];rxc.fillRect(c*PX,r*PX,PX,PX);
-  if(closed&&!IN[i]){rxc.fillStyle='rgba(20,25,30,.5)';rxc.fillRect(c*PX,r*PX,PX,PX)}}
- if(BP.length){rxc.strokeStyle='#d11a5a';rxc.lineWidth=2.5;rxc.beginPath();
-  BP.forEach((p,k)=>k?rxc.lineTo(p.x*m,p.y*m):rxc.moveTo(p.x*m,p.y*m));if(closed)rxc.closePath();rxc.stroke()}
- if(RX.trail.length>1){rxc.strokeStyle='rgba(30,110,200,.9)';rxc.lineWidth=2;rxc.beginPath();
-  RX.trail.forEach((p,k)=>k?rxc.lineTo(p.x*m,p.y*m):rxc.moveTo(p.x*m,p.y*m));rxc.stroke()}
- const p=RX.p;
- if(p){rxc.save();rxc.translate(p.x*m,p.y*m);rxc.rotate(p.th);
-  rxc.fillStyle='#e8700a';rxc.fillRect(-0.36*m,-0.36*m,0.72*m,0.72*m);
-  rxc.fillStyle='#f2f2f2';rxc.fillRect(0.3*m,-BW/2*m,0.06*m,BW*m);rxc.restore();
-  $('rx_p').textContent=p.x.toFixed(2)+', '+p.y.toFixed(2)+' m';
-  $('rx_h').textContent=Math.round(p.th*180/Math.PI)+'°';
-  $('rx_l').textContent=Math.round(p.load*1000)+' L';
-  $('rx_a').textContent=((performance.now()-RX.t)/1000).toFixed(1)+' 秒前'}
- $('rx_n').textContent=RX.n}
-function tab(k){$('demoV').hidden=k!=='demo';$('rxV').hidden=k!=='rx';
- $('tab_demo').classList.toggle('on',k==='demo');$('tab_rx').classList.toggle('on',k==='rx');
- try{location.hash=k}catch(e){}}
-$('tab_demo').onclick=()=>tab('demo');$('tab_rx').onclick=()=>tab('rx');
-$('rxc').onclick=rxConn;$('rxd').onclick=rxDisc;
-$('rxs').onclick=()=>{const n=$('rxt').value.split('\n').filter(rxParse).length;rxMsg(n+' 件を反映しました')};
-$('rxk').onclick=()=>{RX.trail=[]};
-$('rxf').onclick=()=>{RX.feed=!RX.feed;$('rxf').classList.toggle('on',RX.feed);if(RX.feed&&!running)start()};
-tab(location.hash==='#rx'?'rx':'demo');
+    const bluetoothServiceUuid = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const bluetoothNotifyUuid = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 
-sample();requestAnimationFrame(tick);
-})();
-</script>
+    const result = document.getElementById("result");
+    const log = document.getElementById("log");
+    const connectSerialButton = document.getElementById("connectSerial");
+    const connectBluetoothButton = document.getElementById("connectBluetooth");
+    const disconnectButton = document.getElementById("disconnect");
+    const followToggleButton = document.getElementById("followToggle");
+
+    function setFollowEnabled(enabled) {
+      followEnabled = enabled;
+      followToggleButton.textContent = "追従: " + (enabled ? "ON" : "OFF");
+    }
+
+    followToggleButton.addEventListener("click", () => {
+      setFollowEnabled(!followEnabled);
+      if (followEnabled && marker !== null) {
+        map.panTo(marker.getLatLng());
+      }
+    });
+
+    map.on("dragstart", () => {
+      if (followEnabled) {
+        setFollowEnabled(false);
+      }
+    });
+
+    // NMEAの緯度・経度を10進数に変換
+    function nmeaToDecimal(value, direction) {
+      if (!/^\d+(?:\.\d+)?$/.test(value)) return NaN;
+      if (!["N", "S", "E", "W"].includes(direction)) return NaN;
+
+      const degreeDigits = direction === "N" || direction === "S" ? 2 : 3;
+      const degrees = Number(value.slice(0, degreeDigits));
+      const minutes = Number(value.slice(degreeDigits));
+      const maxDegrees = degreeDigits === 2 ? 90 : 180;
+
+      if (!Number.isFinite(degrees) ||
+          !Number.isFinite(minutes) ||
+          minutes < 0 ||
+          minutes >= 60 ||
+          degrees > maxDegrees ||
+          (degrees === maxDegrees && minutes > 0)) {
+        return NaN;
+      }
+
+      let decimal = degrees + minutes / 60;
+
+      if (direction === "S" || direction === "W") {
+        decimal = -decimal;
+      }
+
+      return decimal;
+    }
+
+    function distanceMeters(first, second) {
+      const radians = (degrees) => degrees * Math.PI / 180;
+      const latitudeDelta = radians(second[0] - first[0]);
+      const longitudeDelta = radians(second[1] - first[1]);
+      const firstLatitude = radians(first[0]);
+      const secondLatitude = radians(second[0]);
+      const a = Math.sin(latitudeDelta / 2) ** 2 +
+        Math.cos(firstLatitude) * Math.cos(secondLatitude) *
+        Math.sin(longitudeDelta / 2) ** 2;
+
+      return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // GGAデータを解析
+    function parseGga(line) {
+      const fields = line.split(",");
+
+      if (!fields[0].endsWith("GGA")) return null;
+      if (fields.length < 12) return null;
+
+      const fixQuality = Number(fields[6]);
+      if (!Number.isFinite(fixQuality) || fixQuality < 0) return null;
+
+      const latitude = nmeaToDecimal(fields[2], fields[3]);
+      const longitude = nmeaToDecimal(fields[4], fields[5]);
+
+      if (!Number.isFinite(latitude) ||
+          !Number.isFinite(longitude)) {
+        return null;
+      }
+
+      return {
+        utcTime: fields[1],
+        latitude: latitude,
+        longitude: longitude,
+        fixQuality: fixQuality,
+        satellites: Number(fields[7]),
+        hdop: Number(fields[8]),
+        altitude: Number(fields[9])
+      };
+    }
+
+    // 地図と測位情報を更新
+    function updatePosition(gga) {
+      if (window.operatingMode === "demo") return;
+      const latLng = [gga.latitude, gga.longitude];
+      if (gga.fixQuality === 0) {
+        result.textContent =
+          "警告: 未測位の参考座標です。地図のピンと移動経路は更新していません。\n" +
+          "受信更新: " + new Date().toLocaleTimeString() + "\n" +
+          "UTC時刻: " + gga.utcTime;
+        return;
+      }
+      const previousPosition = positions[positions.length - 1];
+      const movedEnough = previousPosition === undefined ||
+        distanceMeters(previousPosition, latLng) >= minRoutePointDistanceMeters;
+
+      marker.setLatLng(latLng);
+      marker.setTooltipContent("SLAS位置");
+
+      if (movedEnough) {
+        positions.push(latLng);
+        if (positions.length > maxRoutePoints) {
+          positions.shift();
+        }
+        route.setLatLngs(positions);
+      }
+
+      route.setStyle({ color: "blue", dashArray: null });
+
+      if (followEnabled) {
+        if (!hasCenteredOnPosition) {
+          map.setView(latLng, 17);
+          hasCenteredOnPosition = true;
+        } else {
+          map.panTo(latLng, { animate: true, duration: 0.5 });
+        }
+      }
+
+      result.textContent =
+        "受信更新: " + new Date().toLocaleTimeString() + "\n" +
+        "UTC時刻: " + gga.utcTime + "\n" +
+        "緯度: " + gga.latitude.toFixed(7) + "\n" +
+        "経度: " + gga.longitude.toFixed(7) + "\n" +
+        "測位品質: " + gga.fixQuality + "\n" +
+        "衛星数: " + gga.satellites + "\n" +
+        "HDOP: " + gga.hdop + "\n" +
+        "高度: " + gga.altitude + " m";
+    }
+
+    // NMEAの1行を処理
+    function processLine(line) {
+      line = line.trim();
+
+      if (!line.startsWith("$")) return;
+
+      logLines.push(line);
+      if (logLines.length > maxLogLines) {
+        logLines.shift();
+      }
+      if (logRenderTimer === null) {
+        logRenderTimer = setTimeout(() => {
+          log.textContent = logLines.join("\n");
+          log.scrollTop = log.scrollHeight;
+          logRenderTimer = null;
+        }, 100);
+      }
+
+      // GGA以外は無視
+      const fields = line.split(",");
+      if (!fields[0].endsWith("GGA")) return;
+
+      const gga = parseGga(line);
+      if (gga === null) {
+        if (Number(fields[6]) === 0) {
+          result.textContent =
+            "NMEA受信中 / 測位待ち\n" +
+            "未測位ですが、地図に表示できる座標がありません。";
+        }
+        return;
+      }
+
+      updatePosition(gga);
+    }
+
+    // USBシリアル接続
+    connectSerialButton.addEventListener("click", async () => {
+      if (!("serial" in navigator)) {
+        alert("このブラウザはWeb Serial APIに対応していません。ChromeまたはEdgeを使用してください。");
+        return;
+      }
+
+      try {
+        connectSerialButton.disabled = true;
+        connectBluetoothButton.disabled = true;
+        port = await navigator.serial.requestPort();
+
+        // PDFのQZ1接続例に合わせた速度と、短時間の読み取り遅延に備えたバッファ
+        const serialOptions = { baudRate: 115200, bufferSize: 8192 };
+        await port.open(serialOptions);
+
+        disconnectButton.disabled = false;
+
+        keepReading = true;
+
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (keepReading) {
+          if (!port.readable) {
+            await port.close();
+            if (!keepReading) break;
+            await port.open(serialOptions);
+          }
+
+          reader = port.readable.getReader();
+
+          try {
+            while (keepReading) {
+              const { value, done } = await reader.read();
+
+              if (done) break;
+
+              buffer += decoder.decode(value, { stream: true });
+
+              const lines = buffer.split(/\r?\n/);
+
+              buffer = lines.pop() || "";
+
+              for (const line of lines) {
+                processLine(line);
+              }
+            }
+          } catch (error) {
+            if (error.name !== "BufferOverrunError") throw error;
+
+            buffer = "";
+            console.warn("Serial input buffer overrun; resuming reception.", error);
+            result.textContent =
+              "USB受信データが一時的に処理しきれず、一部欠落しました。\n" +
+              "受信を再開しています。改善しない場合は通信速度を確認してください。";
+          } finally {
+            reader.releaseLock();
+            reader = null;
+          }
+        }
+
+      } catch (error) {
+        console.error(error);
+        alert("接続エラー: " + error.message);
+      } finally {
+        keepReading = false;
+        connectSerialButton.disabled = false;
+        connectBluetoothButton.disabled = false;
+        disconnectButton.disabled = true;
+
+        if (port) {
+          try {
+            await port.close();
+          } catch (error) {
+            console.error(error);
+          }
+          port = null;
+        }
+      }
+    });
+
+    // BLE UART (Nordic UART Service) 接続
+    connectBluetoothButton.addEventListener("click", async () => {
+      if (!("bluetooth" in navigator)) {
+        alert("このブラウザはWeb Bluetoothに対応していません。HTTPSまたはlocalhost上のChrome/Edgeを使用してください。");
+        return;
+      }
+
+      connectSerialButton.disabled = true;
+      connectBluetoothButton.disabled = true;
+
+      try {
+        bluetoothDevice = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [bluetoothServiceUuid]
+        });
+
+        bluetoothDevice.addEventListener("gattserverdisconnected", () => {
+          bluetoothCharacteristic = null;
+          bluetoothDevice = null;
+          connectSerialButton.disabled = false;
+          connectBluetoothButton.disabled = false;
+          disconnectButton.disabled = true;
+        }, { once: true });
+
+        const server = await bluetoothDevice.gatt.connect();
+        const service = await server.getPrimaryService(bluetoothServiceUuid);
+        bluetoothCharacteristic = await service.getCharacteristic(bluetoothNotifyUuid);
+
+        let buffer = "";
+        const decoder = new TextDecoder();
+        bluetoothCharacteristic.addEventListener("characteristicvaluechanged", (event) => {
+          const characteristic = event.target;
+          if (!characteristic.value) return;
+
+          buffer += decoder.decode(characteristic.value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            processLine(line);
+          }
+        });
+
+        await bluetoothCharacteristic.startNotifications();
+        disconnectButton.disabled = false;
+      } catch (error) {
+        console.error(error);
+        if (bluetoothDevice && bluetoothDevice.gatt && bluetoothDevice.gatt.connected) {
+          bluetoothDevice.gatt.disconnect();
+        }
+        bluetoothDevice = null;
+        bluetoothCharacteristic = null;
+        connectSerialButton.disabled = false;
+        connectBluetoothButton.disabled = false;
+        disconnectButton.disabled = true;
+        if (error.name !== "NotFoundError") {
+          alert("Bluetooth接続エラー: " + error.message);
+        }
+      }
+    });
+
+    // 接続を終了
+    disconnectButton.addEventListener("click", async () => {
+      keepReading = false;
+
+      if (reader) {
+        await reader.cancel();
+      }
+
+      if (bluetoothDevice && bluetoothDevice.gatt && bluetoothDevice.gatt.connected) {
+        bluetoothDevice.gatt.disconnect();
+      }
+    });
+
+  </script>
+  <script src="snowplow.js"></script>
+  <script>
+    (function(){
+      const CELL_METERS = 2;
+      const zoneStatus = document.getElementById("mapZoneStatus");
+      const brush = document.getElementById("mapBrush");
+      const brushValue = document.getElementById("mapBrushValue");
+      const anchorLat = snowGround[0], anchorLng = snowGround[1];
+      const latStep = CELL_METERS / 111320;
+      const lngStep = CELL_METERS / (111320 * Math.cos(anchorLat * Math.PI / 180));
+      const layers = {
+        work: L.layerGroup().addTo(map),
+        dump: L.layerGroup().addTo(map)
+      };
+      const workBoundaryLayer = L.layerGroup().addTo(map);
+      const workDraftLayer = L.layerGroup().addTo(map);
+      const demoIcon = L.divIcon({
+        className: "",
+        html: '<div class="snowplow-map-pin"></div>',
+        iconSize: [28, 32],
+        iconAnchor: [14, 30]
+      });
+      const demoMarker = L.marker(snowGround, { icon: demoIcon, zIndexOffset: 1000 })
+        .addTo(map)
+        .bindTooltip("デモ除雪機");
+      window.demoSnowplowMarker = demoMarker;
+      const startIcon = L.divIcon({
+        className: "",
+        html: '<div class="snowplow-start-pin"></div>',
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+      const startMarker = L.marker(snowGround, { icon: startIcon, zIndexOffset: 900 })
+        .addTo(map)
+        .bindTooltip("除雪機の初期地点");
+      window.demoSnowplowStartMarker = startMarker;
+      const colors = {
+        work: { color: "#2188d8", fillOpacity: 0.3 },
+        dump: { color: "#d6a12b", fillOpacity: 0.65 }
+      };
+      const clearedColor = { color: "#2a8f4a", fillOpacity: 0.72 };
+      const painted = { work: new Map(), dump: new Map() };
+      const paintRenderer = L.canvas({ padding: 0.5 });
+      let activePaint = null;
+      let painting = false;
+      let previousPoint = null;
+      let workVertices = [];
+      let workDrawingStarted = false;
+      let customStartCell = null;
+
+      function cellAt(lat, lng) {
+        const row = Math.round((lat - anchorLat) / latStep);
+        const col = Math.round((lng - anchorLng) / lngStep);
+        return { row, col, key: row + ":" + col };
+      }
+
+      function drawCell(type, cell) {
+        const lat = anchorLat + cell.row * latStep;
+        const lng = anchorLng + cell.col * lngStep;
+        const rect = L.rectangle(
+          [[lat - latStep / 2, lng - lngStep / 2], [lat + latStep / 2, lng + lngStep / 2]],
+          { ...colors[type], renderer: paintRenderer, stroke: false }
+        );
+        layers[type].addLayer(rect);
+        painted[type].set(cell.key, { row: cell.row, col: cell.col, rect, cleared: false });
+      }
+
+      function removeCell(type, key) {
+        const cell = painted[type].get(key);
+        if (!cell) return;
+        layers[type].removeLayer(cell.rect);
+        painted[type].delete(key);
+      }
+
+      function paintCell(type, cell) {
+        if (type === "erase") {
+          if (painted.work.has(cell.key)) workBoundaryLayer.clearLayers();
+          Object.keys(painted).forEach(name => removeCell(name, cell.key));
+          return;
+        }
+        if (type === "dump") {
+          removeCell("work", cell.key);
+        } else {
+          removeCell("dump", cell.key);
+        }
+        if (!painted[type].has(cell.key)) drawCell(type, cell);
+      }
+
+      function polygonCells(points) {
+        const lats = points.map(point => point[0]);
+        const lngs = points.map(point => point[1]);
+        const rowMin = Math.floor((Math.min(...lats) - anchorLat) / latStep) - 1;
+        const rowMax = Math.ceil((Math.max(...lats) - anchorLat) / latStep) + 1;
+        const colMin = Math.floor((Math.min(...lngs) - anchorLng) / lngStep) - 1;
+        const colMax = Math.ceil((Math.max(...lngs) - anchorLng) / lngStep) + 1;
+        const result = [];
+        for (let row = rowMin; row <= rowMax; row++) {
+          const lat = anchorLat + row * latStep;
+          for (let col = colMin; col <= colMax; col++) {
+            const lng = anchorLng + col * lngStep;
+            let inside = false;
+            for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+              const a = points[i], b = points[j];
+              if ((a[0] > lat) !== (b[0] > lat) &&
+                  lng < (b[1] - a[1]) * (lat - a[0]) / (b[0] - a[0]) + a[1]) inside = !inside;
+            }
+            if (inside) result.push({ row, col, key: row + ":" + col });
+          }
+        }
+        return result;
+      }
+
+      const finishWorkButton = document.getElementById("finishWorkArea");
+      const cancelWorkButton = document.getElementById("cancelWorkArea");
+      function clearWorkDraft() {
+        workVertices = [];
+        workDraftLayer.clearLayers();
+        finishWorkButton.disabled = true;
+      }
+
+      function addWorkVertex(latLng) {
+        const point = [latLng.lat, latLng.lng];
+        const previous = workVertices[workVertices.length - 1];
+        if (previous && map.distance(previous, point) < 0.4) return;
+        workVertices.push(point);
+        workDraftLayer.clearLayers();
+        L.polyline(workVertices, {
+          color: "#1269a5",
+          weight: 3,
+          dashArray: "6 5",
+          interactive: false
+        }).addTo(workDraftLayer);
+        workVertices.forEach(vertex => L.circleMarker(vertex, {
+          radius: 4,
+          color: "#fff",
+          weight: 2,
+          fillColor: "#1269a5",
+          fillOpacity: 1,
+          interactive: false
+        }).addTo(workDraftLayer));
+        finishWorkButton.disabled = workVertices.length < 3;
+        zoneStatus.textContent = "除雪範囲の境界を " + workVertices.length + " 点指定しました。3点以上で「範囲を確定」してください。";
+      }
+
+      function finishWorkArea() {
+        if (activePaint !== "work") return;
+        if (workVertices.length < 3) {
+          zoneStatus.textContent = "除雪範囲は3点以上の線で囲んでください。";
+          return;
+        }
+        const cells = polygonCells(workVertices);
+        if (!cells.length) {
+          zoneStatus.textContent = "除雪範囲を作れませんでした。もう少し大きく囲んでください。";
+          return;
+        }
+        if (!workDrawingStarted) {
+          painted.work.clear();
+          layers.work.clearLayers();
+          workBoundaryLayer.clearLayers();
+          workDrawingStarted = true;
+        }
+        cells.forEach(cell => paintCell("work", cell));
+        L.polygon(workVertices, {
+          color: "#1269a5",
+          weight: 2,
+          fill: false,
+          interactive: false
+        }).addTo(workBoundaryLayer);
+        clearWorkDraft();
+        syncPaint();
+      }
+
+      function currentPaint() {
+        return Object.fromEntries(Object.keys(painted).map(type => [
+          type,
+          Array.from(painted[type].values(), cell => [cell.row, cell.col])
+        ]));
+      }
+
+      function syncPaint() {
+        if (!window.setSnowMapPaint(currentPaint())) {
+          zoneStatus.textContent = "塗り分けを反映できませんでした。リセット後にもう一度お試しください。";
+          return false;
+        }
+        if (customStartCell && typeof window.setSnowMapStart === "function") {
+          window.setSnowMapStart(customStartCell.row, customStartCell.col);
+        }
+        zoneStatus.textContent = "除雪範囲と雪置き場をシミュレーションに反映しました。";
+        return true;
+      }
+
+      window.updateSnowMapProgress = cells => {
+        const cleared = new Set(cells.map(([row, col]) => row + ":" + col));
+        painted.work.forEach((cell, key) => {
+          const isCleared = cleared.has(key);
+          if (cell.cleared === isCleared) return;
+          cell.cleared = isCleared;
+          cell.rect.setStyle(isCleared ? clearedColor : colors.work);
+        });
+      };
+
+      function setMode(mode) {
+        if (window.isSnowMapLocked()) {
+          zoneStatus.textContent = "走行中・走行後は編集できません。「リセット」を押してください。";
+          return;
+        }
+        const nextPaint = activePaint === mode ? null : mode;
+        if (nextPaint !== "work") clearWorkDraft();
+        activePaint = nextPaint;
+        document.querySelectorAll("#mapPaintTools [data-paint]").forEach(button => {
+          button.classList.toggle("on", button.dataset.paint === activePaint);
+        });
+        finishWorkButton.hidden = activePaint !== "work";
+        cancelWorkButton.hidden = activePaint !== "work";
+        const enabled = activePaint !== null;
+        map.getContainer().classList.toggle("map-painting", enabled);
+        if (enabled) {
+          map.dragging.disable();
+          map.doubleClickZoom.disable();
+          setFollowEnabled(false);
+          zoneStatus.textContent = activePaint === "work"
+            ? "地図をクリックして除雪範囲の境界を引き、「範囲を確定」を押してください。"
+            : activePaint === "erase"
+              ? "消しゴムで地図をドラッグすると、その場所の色をすべて消します。"
+              : activePaint === "start"
+                ? "地図上で除雪機を発進させたい場所をクリックしてください。"
+                : "選択中: 雪置き場。地図をドラッグして塗ってください。";
+        } else {
+          map.dragging.enable();
+          map.doubleClickZoom.enable();
+          zoneStatus.textContent = "地図をドラッグして移動できます。色を選ぶと塗り始めます。";
+        }
+      }
+
+      function stamp(point) {
+        const center = cellAt(point.lat, point.lng);
+        const radius = Number(brush.value) / 2;
+        const reach = Math.ceil(radius / CELL_METERS + 0.5);
+        for (let dr = -reach; dr <= reach; dr++) {
+          for (let dc = -reach; dc <= reach; dc++) {
+            if (Math.hypot(dr * CELL_METERS, dc * CELL_METERS) <= radius + CELL_METERS * 0.45) {
+              const row = center.row + dr, col = center.col + dc;
+              paintCell(activePaint, { row, col, key: row + ":" + col });
+            }
+          }
+        }
+      }
+
+      function paintSegment(from, to) {
+        const distance = map.distance(from, to);
+        const steps = Math.max(1, Math.ceil(distance / Math.max(1, Number(brush.value) / 3)));
+        for (let i = 1; i <= steps; i++) {
+          const ratio = i / steps;
+          stamp(L.latLng(
+            from.lat + (to.lat - from.lat) * ratio,
+            from.lng + (to.lng - from.lng) * ratio
+          ));
+        }
+      }
+
+      const container = map.getContainer();
+      container.addEventListener("pointerdown", event => {
+        if (activePaint === "work") {
+          if (event.button !== 0 || event.target.closest(".leaflet-control")) return;
+          if (window.isSnowMapLocked()) {
+            zoneStatus.textContent = "走行中・走行後は編集できません。「リセット」を押してください。";
+            return;
+          }
+          addWorkVertex(map.mouseEventToLatLng(event));
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (activePaint === "start") {
+          if (event.button !== 0 || event.target.closest(".leaflet-control")) return;
+          if (window.isSnowMapLocked()) {
+            zoneStatus.textContent = "走行中・走行後は編集できません。「リセット」を押してください。";
+            return;
+          }
+          const point = map.mouseEventToLatLng(event);
+          const cell = cellAt(point.lat, point.lng);
+          if (typeof window.setSnowMapStart === "function" &&
+              window.setSnowMapStart(cell.row, cell.col)) {
+            customStartCell = cell;
+            startMarker.setLatLng(point);
+            zoneStatus.textContent = "除雪機の初期地点と帰還地点を設定しました。";
+          } else {
+            zoneStatus.textContent = "ここには除雪機を配置できません。除雪範囲の内側で安全な場所を選んでください。";
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (!activePaint || event.button !== 0 || event.target.closest(".leaflet-control")) return;
+        if (window.isSnowMapLocked()) {
+          zoneStatus.textContent = "走行中・走行後は編集できません。「リセット」を押してください。";
+          return;
+        }
+        painting = true;
+        previousPoint = map.mouseEventToLatLng(event);
+        stamp(previousPoint);
+        if (container.setPointerCapture) container.setPointerCapture(event.pointerId);
+        event.preventDefault();
+      }, true);
+      container.addEventListener("pointermove", event => {
+        if (!painting) return;
+        const point = map.mouseEventToLatLng(event);
+        paintSegment(previousPoint, point);
+        previousPoint = point;
+        event.preventDefault();
+      });
+      const finishPainting = () => {
+        if (!painting) return;
+        painting = false;
+        previousPoint = null;
+        syncPaint();
+      };
+      container.addEventListener("pointerup", finishPainting);
+      container.addEventListener("pointercancel", finishPainting);
+      document.getElementById("mapPaintTools").addEventListener("click", event => {
+        const button = event.target.closest("[data-paint]");
+        if (button) setMode(button.dataset.paint);
+      });
+      finishWorkButton.addEventListener("click", finishWorkArea);
+      cancelWorkButton.addEventListener("click", () => {
+        clearWorkDraft();
+        zoneStatus.textContent = "描画中の除雪範囲を取り消しました。";
+      });
+      brush.addEventListener("input", () => {
+        brushValue.textContent = brush.value + " m";
+      });
+
+      const workArea = [[37.43370,138.88728],[37.43416,138.88728],[37.43416,138.88808],[37.43370,138.88808]];
+      const dumpArea = [[37.43372,138.88782],[37.43372,138.88802],[37.43382,138.88802],[37.43382,138.88782]];
+      function restoreDefault() {
+        if (window.isSnowMapLocked()) {
+          zoneStatus.textContent = "走行中・走行後は編集できません。「リセット」を押してください。";
+          return;
+        }
+        clearWorkDraft();
+        Object.keys(painted).forEach(type => {
+          painted[type].clear();
+          layers[type].clearLayers();
+        });
+        workBoundaryLayer.clearLayers();
+        workDrawingStarted = false;
+        polygonCells(workArea).forEach(cell => paintCell("work", cell));
+        polygonCells(dumpArea).forEach(cell => paintCell("dump", cell));
+        L.polygon(workArea, {
+          color: "#1269a5",
+          weight: 2,
+          fill: false,
+          interactive: false
+        }).addTo(workBoundaryLayer);
+        customStartCell = null;
+        if (typeof window.clearSnowMapStart === "function") window.clearSnowMapStart();
+        startMarker.setLatLng(snowGround);
+        if (syncPaint()) {
+          map.setView(snowGround, 17);
+          zoneStatus.textContent = "長岡高専グラウンドの初期設定に戻しました。色を選んで範囲を塗れます。";
+        }
+      }
+
+      window.resetMapPaint = restoreDefault;
+      window.updateDemoSnowplowPosition = (x, y) => {
+        const transform = window.snowMapDemoTransform;
+        if (!transform) return;
+        const gridX = x / transform.cellSize;
+        const gridY = y / transform.cellSize;
+        const row = transform.midRow + (transform.originY - gridY) / transform.scale;
+        const col = transform.midCol + (gridX - transform.originX) / transform.scale;
+        demoMarker.setLatLng([
+          anchorLat + row * latStep,
+          anchorLng + col * lngStep
+        ]);
+      };
+      window.clearMapPaint = () => {
+        clearWorkDraft();
+        Object.keys(painted).forEach(type => {
+          painted[type].clear();
+          layers[type].clearLayers();
+        });
+        workBoundaryLayer.clearLayers();
+        workDrawingStarted = false;
+        customStartCell = null;
+        if (typeof window.clearSnowMapStart === "function") window.clearSnowMapStart();
+        startMarker.setLatLng(snowGround);
+        window.snowMapDemoTransform = null;
+        window.updateSnowMapProgress([]);
+        zoneStatus.textContent = "塗り分けを消去しました。地図で除雪範囲と雪置き場を指定してください。";
+      };
+      document.getElementById("resetSnowZone").addEventListener("click", () => {
+        if (window.confirm("地図の除雪範囲と雪置き場を初期状態に戻します。よろしいですか？")) {
+          restoreDefault();
+        }
+      });
+      document.getElementById("stopDemo").addEventListener("click", () => {
+        document.getElementById("rst").click();
+        if (customStartCell && typeof window.setSnowMapStart === "function") {
+          window.setSnowMapStart(customStartCell.row, customStartCell.col);
+        } else if (typeof window.clearSnowMapStart === "function") {
+          window.clearSnowMapStart();
+        }
+        zoneStatus.textContent = "走行を停止し、除雪機を初期地点へリセットしました。";
+      });
+      restoreDefault();
+    })();
+  </script>
+  <script>
+    (function(){
+      const buttons = document.querySelectorAll("#modeSwitch [data-mode]");
+      const normalControls = document.getElementById("normalModeControls");
+      const demoControls = document.getElementById("snowplowDemo");
+      const demoMapControls = document.getElementById("demoMapControls");
+      const mapZoneControls = document.getElementById("mapZoneControls");
+      const status = document.getElementById("modeStatus");
+
+      function setMode(mode) {
+        if (mode === "normal" && window.isSnowMapLocked()) {
+          status.textContent = "通常使用モードへ切り替えるには、先に除雪デモをリセットしてください。";
+          return;
+        }
+
+        const previousMode = window.operatingMode;
+        window.operatingMode = mode;
+        buttons.forEach(button => button.classList.toggle("on", button.dataset.mode === mode));
+        normalControls.hidden = mode !== "normal";
+        demoControls.hidden = mode !== "demo";
+        demoMapControls.hidden = mode !== "demo";
+        mapZoneControls.hidden = mode !== "demo";
+        setFollowEnabled(mode === "normal");
+
+        if (mode === "demo") {
+          if (previousMode === "normal") window.resetMapPaint();
+          positions.length = 0;
+          route.setLatLngs(positions);
+          route.setStyle({ color: "blue", dashArray: null });
+          marker.setLatLng(snowGround).setTooltipContent("SLAS位置（未受信）");
+          if (!map.hasLayer(window.demoSnowplowMarker)) window.demoSnowplowMarker.addTo(map);
+          if (!map.hasLayer(window.demoSnowplowStartMarker)) window.demoSnowplowStartMarker.addTo(map);
+          window.demoSnowplowMarker.setLatLng(snowGround);
+          hasCenteredOnPosition = false;
+          map.stop();
+          map.setView(snowGround, 17);
+          status.textContent = "デモモード: 長岡高専グラウンドを除雪します。SLAS受信機は不要です。";
+        } else {
+          if (map.hasLayer(window.demoSnowplowMarker)) map.removeLayer(window.demoSnowplowMarker);
+          if (map.hasLayer(window.demoSnowplowStartMarker)) map.removeLayer(window.demoSnowplowStartMarker);
+          if (positions.length) map.setView(positions[positions.length - 1], 17);
+          status.textContent = "通常使用モード: SLAS受信機を接続すると現在地と移動経路を表示します。";
+        }
+        setTimeout(() => map.invalidateSize(), 0);
+      }
+
+      buttons.forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
+      const guide = document.getElementById("quickGuide");
+      const dismissGuide = document.getElementById("dismissGuide");
+      if (localStorage.getItem("slas-guide-dismissed") === "true") guide.hidden = true;
+      dismissGuide.addEventListener("click", () => {
+        guide.hidden = true;
+        localStorage.setItem("slas-guide-dismissed", "true");
+      });
+      setMode("demo");
+    })();
+  </script>
+
 </body>
 </html>
