@@ -445,8 +445,23 @@ function decide(){
    const candidateRoute=route(R,candidate,'carry');
    if(candidateRoute){d=candidate;rt=candidateRoute;break}
   }
-  if(!rt){R.done=true;R.err=true;msg('雪置き場に十分な空きがある安全なルートが見つからず停止しました。');return}
-  R.dumpLim=d.lim;R.queue=rt.concat([{x:d.x,y:d.y,mode:'dump'}]);R.phase='dumping';return
+  if(!rt){
+    if(needLeft()){
+     R.spill+=R.load;
+     R.load=0;
+     R.resume=null;
+     R.cur=null;
+     R.phase='work';
+     msg('雪置き場に十分な空きがないため、積載分を安全な場所へ落とし、除雪を続けます。');
+    }else{
+     R.done=true;
+     R.err=true;
+     msg('雪置き場へ積める安全なルートが見つかりませんでした。');
+    }
+    if(R.done)return
+  }else{
+    R.dumpLim=d.lim;R.queue=rt.concat([{x:d.x,y:d.y,mode:'dump'}]);R.phase='dumping';return
+  }
  }
  while(R.segs.length){
   R.cur=trimLane(R.segs.shift());
